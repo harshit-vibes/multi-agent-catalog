@@ -1,108 +1,137 @@
-# Multi-Agent Catalog System v2
+# Multi-Agent Catalog System
 
-A merchant-agnostic, production-grade multi-agent system for generating product catalogs.
-Uses PydanticAI for structured outputs and OpenAI (GPT-4o + DALL-E 3) for real AI-powered
-image analysis and generation.
+A merchant-agnostic, production-grade multi-agent system for generating product catalogs from images. Upload product photos, get a polished PDF catalog — powered by GPT-4o Vision, DALL-E 3, and PydanticAI.
 
-## What You'll Learn
+Built as an educational demo showing how to build real agent pipelines with structured outputs, human-in-the-loop (HITL) control, and provider-agnostic design.
 
-- **PydanticAI Agents**: Structured outputs with typed Pydantic models
-- **Human-in-the-Loop (HITL)**: User approval at critical pipeline stages
-- **Merchant-Agnostic Design**: Same pipeline works for any product category
-- **Provider Agnosticism**: Swap OpenAI for Lyzr, Anthropic, or any provider
+---
 
-## Architecture
+## What This Demonstrates
+
+| Concept | Implementation |
+|---------|---------------|
+| **Structured Outputs** | PydanticAI agents return typed Pydantic models, not free-form text |
+| **Human-in-the-Loop** | User approves/rejects at 3 critical checkpoints per product |
+| **Merchant-Agnostic** | One universal `Product` schema works for cutlery, apparel, electronics |
+| **Provider Agnostic** | Swap OpenAI for Lyzr, Anthropic, or any provider by changing one config line |
+| **BYOK** | Bring Your Own Key — runs in demo mode with mock data if no API key |
+
+---
+
+## Pipeline
 
 ```
-SETUP:        [BYOK] → [Merchant Profile]
-                              ↓
-PER PRODUCT:  [Image Analyzer] → [Prompt Crafter] → [Image Generator]
-              (GPT-4o Vision)     (GPT-4o)           (DALL-E 3)
-                                      ↑ HITL              ↑ HITL
-                                                              ↓
-              [Data Mapper] → [Template Filler]
-              (GPT-4o)        (deterministic)
-                  ↑ HITL
-                    ↓
-FINAL:        [PDF Generator] → Combined Catalog PDF
+SETUP
+  └─ [BYOK] Enter OpenAI API key (or press Enter for demo mode)
+  └─ [Merchant Profile] Business name, category, style preference
+
+PER PRODUCT (repeat for each image)
+  ├─ [Agent 1] Image Analyzer     — GPT-4o Vision extracts metadata
+  ├─ [Agent 2] Prompt Crafter     — Crafts DALL-E prompt from merchant + image
+  │                 ↑ HITL: approve or edit the prompt
+  ├─ [Agent 3] Image Generator    — DALL-E 3 generates catalog-quality image
+  │                 ↑ HITL: approve or regenerate
+  ├─ [Agent 4] Data Mapper        — Maps to Product schema with description
+  │                 ↑ HITL: review or edit product data
+  └─ [Agent 5] Template Filler   — Fills markdown template (no LLM)
+
+FINAL
+  └─ [Agent 6] PDF Generator     — Combines all products into one catalog PDF
 ```
+
+---
 
 ## Quick Start
 
 ```bash
-# 1. Create virtual environment
-python3 -m venv .venv
-source .venv/bin/activate
+# 1. Clone and set up
+git clone https://github.com/harshit-vibes/multi-agent-catalog.git
+cd multi-agent-catalog
 
-# 2. Install dependencies
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 3. Launch notebook
+# 2. Launch the notebook
 jupyter lab notebooks/multi_agent_catalog_poc.ipynb
 ```
 
-When the notebook starts, enter your OpenAI API key for full AI mode, or press Enter for demo mode with mock data.
+When prompted, enter your **OpenAI API key** for the full live experience, or press **Enter** to run in demo mode using the included sample data.
+
+---
 
 ## Project Structure
 
 ```
-lyzr-demos/
+multi-agent-catalog/
 ├── notebooks/
-│   └── multi_agent_catalog_poc.ipynb    # Educational notebook (11 cells)
-├── assets/
-│   ├── images/                          # Sample product images
-│   ├── generated/                       # DALL-E generated images
-│   ├── metadata/                        # Pre-extracted metadata (demo mode)
-│   └── templates/
-│       └── catalog_template.md          # Markdown catalog template
+│   └── multi_agent_catalog_poc.ipynb   # 11-cell educational notebook
 ├── src/
-│   ├── models.py                        # Pydantic models (5 schemas)
-│   ├── agents.py                        # 6 PydanticAI agent definitions
-│   ├── hitl.py                          # Human-in-the-Loop helpers
-│   └── config.py                        # Configuration and paths
+│   ├── models.py                        # 5 Pydantic schemas
+│   ├── agents.py                        # 6 agent definitions
+│   ├── hitl.py                          # HITL helpers (display + approve loop)
+│   └── config.py                        # Paths and config
+├── assets/
+│   ├── images/                          # Sample product images (3 included)
+│   ├── generated/                       # DALL-E outputs saved here
+│   ├── metadata/                        # Pre-extracted metadata for demo mode
+│   └── templates/
+│       └── catalog_template.md          # Markdown template with placeholders
+├── scripts/
+│   ├── generate_sample_images.py        # One-time: generate sample images via Gemini
+│   └── generate_sample_catalog.py       # One-time: generate sample PDF from metadata
 ├── output/                              # Generated catalog PDFs
-├── requirements.txt
-└── README.md
+├── docs/plans/                          # Design and implementation docs
+└── requirements.txt
 ```
 
-## Key Concepts
+---
 
-### Merchant-Agnostic Design
+## Switching Providers
 
-The **Product schema is universal** — same fields for all merchants. Only the values differ:
-
-| Merchant | Image Style | Product Example | Price Range |
-|----------|-------------|-----------------|-------------|
-| Cutlery | Professional, white background | Chef's Knife | $50-200 |
-| Kids Apparel | Playful, colorful | Rainbow Dress | $15-60 |
-| Electronics | Sleek, dark background | Wireless Headphones | $50-500 |
-
-### HITL Checkpoints
-
-Three approval points per product:
-1. **After Prompt Crafter**: Review/edit the DALL-E prompt
-2. **After Image Generator**: Approve/reject the generated image
-3. **After Data Mapper**: Review/edit the product data
-
-### Switching Providers
+PydanticAI abstracts the LLM provider. Change one line to switch:
 
 ```python
-# OpenAI → Lyzr (just change config)
+# OpenAI (default)
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai import OpenAIProvider
+
+model = OpenAIChatModel('gpt-4o', provider=OpenAIProvider(api_key='your-key'))
+
+# Anthropic
+from pydantic_ai.models.anthropic import AnthropicModel
+model = AnthropicModel('claude-sonnet-4-20250514', api_key='your-key')
+
+# Lyzr (or any OpenAI-compatible endpoint)
 model = OpenAIChatModel('model-name', provider=OpenAIProvider(
     base_url='https://api.lyzr.ai/v1',
     api_key='your-lyzr-key',
 ))
 ```
 
+The agent definitions, Pydantic schemas, HITL logic, and PDF generation are all unchanged.
+
+---
+
+## Sample Output
+
+Running with 3 sample products (headphones, coffee beans, sneakers) in demo mode produces a 4-page styled PDF catalog with cover page, product pages, specs tables, and key features.
+
+---
+
 ## Dependencies
 
-- `pydantic-ai` — Agent framework with structured outputs
-- `openai` — GPT-4o Vision + DALL-E 3
-- `pydantic` — Schema validation
-- `reportlab` — PDF generation
-- `pillow` — Image handling
-- `jupyterlab` — Notebook environment
+```
+pydantic-ai     # Agent framework
+openai          # GPT-4o Vision + DALL-E 3
+pydantic        # Schema validation
+reportlab       # PDF generation
+pillow          # Image handling
+jupyterlab      # Notebook environment
+```
 
-## License
+---
 
-Educational prototype — use for learning and production development.
+## Part of Lyzr Demos
+
+This is one demo in the [lyzr-demos](https://github.com/harshit-vibes/lyzr-demos) collection of educational AI agent patterns.
